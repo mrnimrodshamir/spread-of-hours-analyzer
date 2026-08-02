@@ -1,0 +1,38 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*.pyc
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Local environment / secrets - never commit these
+.env
+.env.*
+*.env
+secrets.toml
+.streamlit/secrets.toml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Local scratch / temp test fixtures created at test time
+tests/_tmp_*.xlsx
+tests/_tmp_*.csv
+
+# Never commit real, non-synthetic uploads
+uploads/
+*real*upload*
+
+# Local run artifacts
+*.log
