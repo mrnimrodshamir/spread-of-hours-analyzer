@@ -1,0 +1,17 @@
+# Presentation only - no secrets, no runtime behaviour.
+# Sets the base palette/typography so the app does not render with
+# Streamlit's stock look, and trims the framework chrome.
+
+[theme]
+base = "light"
+primaryColor = "#2563EB"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F7F9FC"
+textColor = "#0F172A"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = true
+
+[browser]
+gatherUsageStats = false
