@@ -14,7 +14,7 @@ from openpyxl import load_workbook
 
 from parser import load_with_raw
 from logic import analyze
-from export import build_excel
+from export import build_excel, TABLE_HEADER_ROW
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.join(HERE, "sample_connecteam_timesheet.xlsx")
@@ -86,25 +86,27 @@ def test_export_full_structure():
 
     # --- Sheet 2: Eligible Workdays ---
     ws2 = wb["Eligible Workdays"]
-    check("Eligible Workdays sheet has a summary totals block", ws2["A1"].value == "Total Workdays Analyzed")
-    header2 = [c.value for c in ws2[5]]
+    block2 = [ws2.cell(r, 1).value for r in range(1, TABLE_HEADER_ROW)]
+    check("Eligible Workdays sheet has a summary totals block", "Total Workdays Analyzed" in block2)
+    header2 = [c.value for c in ws2[TABLE_HEADER_ROW]]
     check("Eligible Workdays header row has expected columns", all(
         col in header2 for col in ["Employee", "Date", "First In", "Last Out", "Worked Hours",
                                     "Daily Span", "Shift Count", "Premium", "Reason", "Validation Status"]
     ))
     check(f"Eligible Workdays sheet has {n_eligible_days} data rows",
-          ws2.max_row == 5 + n_eligible_days)
+          ws2.max_row == TABLE_HEADER_ROW + n_eligible_days)
 
     # --- Sheet 3: All Workdays ---
     ws3 = wb["All Workdays"]
-    check("All Workdays sheet has a summary totals block", ws3["A1"].value == "Total Workdays Analyzed")
-    header3 = [c.value for c in ws3[5]]
+    block3 = [ws3.cell(r, 1).value for r in range(1, TABLE_HEADER_ROW)]
+    check("All Workdays sheet has a summary totals block", "Total Workdays Analyzed" in block3)
+    header3 = [c.value for c in ws3[TABLE_HEADER_ROW]]
     check("All Workdays header row has expected columns", all(
         col in header3 for col in ["Employee", "Date", "First In", "Last Out", "Worked Hours",
                                     "Daily Span", "Shift Count", "Eligible", "Premium", "Validation Status"]
     ))
     n_total_days = len(result.daily)
-    check(f"All Workdays sheet has {n_total_days} data rows", ws3.max_row == 5 + n_total_days)
+    check(f"All Workdays sheet has {n_total_days} data rows", ws3.max_row == TABLE_HEADER_ROW + n_total_days)
 
     os.remove(path)
 
@@ -125,9 +127,9 @@ def test_manual_review_row_visible_in_export():
     check("Manual review status text appears in Sheet 1", any(s == "Manual Review - Overlapping Shifts" for s in statuses))
 
     ws2 = wb["Eligible Workdays"]
-    header2 = [c.value for c in ws2[5]]
+    header2 = [c.value for c in ws2[TABLE_HEADER_ROW]]
     status2_idx = header2.index("Validation Status") + 1
-    statuses2 = [ws2.cell(r, status2_idx).value for r in range(6, ws2.max_row + 1)]
+    statuses2 = [ws2.cell(r, status2_idx).value for r in range(TABLE_HEADER_ROW + 1, ws2.max_row + 1)]
     check("Manual review status text appears in Sheet 2", any(s == "Manual Review - Overlapping Shifts" for s in statuses2))
 
     os.remove(path)

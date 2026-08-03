@@ -25,12 +25,14 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import rules
 import theme
 from export import build_excel
 from insights import generate_insights
 from logic import analyze, DEFAULT_PREMIUM_AMOUNT, DEFAULT_THRESHOLD_HOURS
 from parser import TimesheetFormatError, load_with_raw
-from utils import build_daily_display_table, format_hhmm, format_span
+from rules import RuleConfig
+from utils import build_daily_display_table, format_hhmm, format_money, format_span
 
 st.set_page_config(
     page_title="Payroll Audit - Spread of Hours Analyzer",
@@ -56,6 +58,19 @@ ss.setdefault("threshold", DEFAULT_THRESHOLD_HOURS)
 ss.setdefault("premium", DEFAULT_PREMIUM_AMOUNT)
 ss.setdefault("source", None)
 ss.setdefault("nonce", 0)
+ss.setdefault("rule_kind", rules.DEFAULT_RULE)          # New York by default
+ss.setdefault("custom_name", rules.RULE_OPTIONS[rules.CUSTOM]["name"])
+ss.setdefault("currency", rules.DEFAULT_CURRENCY)
+
+
+def current_rule() -> RuleConfig:
+    """Assemble the selected rule from UI state. Carries values only - the
+    calculation itself stays in logic.analyze()."""
+    if ss.rule_kind == rules.CUSTOM:
+        return RuleConfig(rules.CUSTOM, ss.custom_name or "Custom Spread Rule",
+                          float(ss.threshold), float(ss.premium), ss.currency)
+    return RuleConfig(rules.NEW_YORK, rules.RULE_OPTIONS[rules.NEW_YORK]["name"],
+                      float(ss.threshold), float(ss.premium), rules.NY_CURRENCY)
 
 
 def reset_to_landing() -> None:
@@ -70,21 +85,89 @@ def reset_to_landing() -> None:
 def render_settings(context: str) -> None:
     """Everything that used to live in the permanent sidebar, on demand."""
     with st.expander("⚙️  Analysis Settings", expanded=False):
-        c1, c2 = st.columns(2)
+        st.markdown(
+            "<p class='t-eyebrow' style='margin-bottom:8px'>Spread of Hours Rule</p>",
+            unsafe_allow_html=True,
+        )
+        labels = [rules.RULE_OPTIONS[rules.NEW_YORK]["label"],
+                  rules.RULE_OPTIONS[rules.CUSTOM]["label"]]
+        picked = st.radio(
+            "Spread of Hours Rule", labels,
+            index=0 if ss.rule_kind == rules.NEW_YORK else 1,
+            horizontal=True, key=f"rule_pick_{context}", label_visibility="collapsed",
+        )
+        ss.rule_kind = rules.NEW_YORK if picked == labels[0] else rules.CUSTOM
+        is_custom = ss.rule_kind == rules.CUSTOM
+
+        if is_custom:
+            # NOTE: the widget key is deliberately NOT "custom_name". Streamlit
+            # discards session state for widgets that were not rendered on the
+            # previous run, so a widget keyed directly on the persisted value
+            # would come back blank every time the user toggles back to New
+            # York and returns. Keep the durable value in our own key.
+            ss.custom_name = st.text_input(
+                "Rule Name", value=ss.custom_name,
+                key=f"custom_name_input_{context}",
+                help="Shown on the dashboard badge and recorded in the Excel report.",
+            ) or rules.RULE_OPTIONS[rules.CUSTOM]["name"]
+
+        c1, c2, c3 = st.columns(3)
         with c1:
             st.number_input(
-                "Spread of Hours threshold (hrs)",
+                "Daily Span Threshold (hrs)",
                 min_value=0.0, max_value=24.0, step=0.5, key="threshold",
                 help="A workday is flagged when its span strictly exceeds this value. "
-                     "New York State's Spread of Hours rule uses 10 hours.",
+                     "New York's Spread of Hours rule uses 10 hours.",
             )
         with c2:
             st.number_input(
-                "Premium per flagged day ($)",
-                min_value=0.0, step=0.50, format="%.2f", key="premium",
+                "Premium Amount", min_value=0.0, step=0.50, format="%.2f", key="premium",
                 help="Flat premium owed for each day whose span exceeds the threshold.",
             )
+        with c3:
+            if is_custom:
+                codes = list(rules.CURRENCIES.keys())
+                ss.currency = st.selectbox(       # same widget-GC caveat as Rule Name
+                    "Currency", codes,
+                    index=codes.index(ss.currency) if ss.currency in codes else 0,
+                    key=f"currency_pick_{context}",
+                )
+            else:
+                st.markdown(
+                    "<div style='padding-top:26px'><span class='badge info'>"
+                    "<span class='dot'></span>Currency: USD</span></div>",
+                    unsafe_allow_html=True,
+                )
 
+        rule = current_rule()
+        if rule.modified_from_preset:
+            st.markdown(
+                "<div style='margin-top:6px'>" + theme.badge("warn", "Modified from preset")
+                + "</div>", unsafe_allow_html=True,
+            )
+
+        opt = rules.RULE_OPTIONS[ss.rule_kind]
+        with st.expander("About this rule", expanded=False):
+            st.markdown(
+                f"<div class='t-h2'>{opt['about_title']}</div>"
+                f"<p class='t-body' style='margin-top:8px'>{opt['about_text']}</p>"
+                + (f"<p class='t-cap' style='margin-top:10px'>{opt['about_note']}</p>"
+                   if opt["about_note"] else ""),
+                unsafe_allow_html=True,
+            )
+
+        # The results header and KPI cards read current_rule() ABOVE this
+        # function's call site, so a change made here would otherwise only
+        # show up on the user's next interaction. Rerun once so the badge,
+        # currency and totals all reflect the new rule immediately.
+        sig = (ss.rule_kind, ss.currency, ss.custom_name,
+               float(ss.threshold), float(ss.premium))
+        if ss.get("_rule_sig") is not None and ss["_rule_sig"] != sig:
+            ss["_rule_sig"] = sig
+            st.rerun()
+        ss["_rule_sig"] = sig
+
+        st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
         st.markdown(
             "<div style='height:6px'></div>"
             + theme.insight_grid([
@@ -247,8 +330,10 @@ if ss.stage == "processing":
 # ============================================================ Shared state
 raw: pd.DataFrame = ss.raw
 shifts: pd.DataFrame = ss.shifts
-threshold_hours: float = ss.threshold
-premium_amount: float = ss.premium
+rule = current_rule()
+threshold_hours: float = rule.threshold_hours
+premium_amount: float = rule.premium_amount
+currency: str = rule.currency
 
 result = analyze(shifts, threshold_hours=threshold_hours, premium_amount=premium_amount)
 daily = result.daily
@@ -272,7 +357,7 @@ if ss.stage == "summary":
             f"<div class='done-cell'><div class='v'>{n_employees}</div><div class='l'>Employees</div></div>"
             f"<div class='done-cell'><div class='v'>{n_workdays}</div><div class='l'>Workdays</div></div>"
             f"<div class='done-cell'><div class='v'>{n_eligible}</div><div class='l'>Eligible Workdays</div></div>"
-            f"<div class='done-cell hi'><div class='v'>${result.total_premium_owed:,.0f}</div>"
+            f"<div class='done-cell hi'><div class='v'>{rule.symbol}{result.total_premium_owed:,.0f}</div>"
             "<div class='l'>Estimated Payroll Impact</div></div>"
             "</div></div>",
             unsafe_allow_html=True,
@@ -299,7 +384,11 @@ with head_l:
         "background:linear-gradient(145deg,#2563EB,#1E40AF);display:flex;align-items:center;"
         "justify-content:center;font-size:20px;box-shadow:0 6px 16px rgba(37,99,235,.28)'>🕐</div>"
         "<div><div class='t-h1' style='font-size:21px'>Payroll Audit</div>"
-        "<div class='t-cap'>Spread of Hours Analyzer</div></div></div>",
+        "<div class='t-cap'>Spread of Hours Analyzer</div></div>"
+        f"<span class='badge info' style='margin-left:6px'><span class='dot'></span>"
+        f"{rule.badge}</span>"
+        + (theme.badge("warn", "Modified from preset") if rule.modified_from_preset else "")
+        + "</div>",
         unsafe_allow_html=True,
     )
 with head_r:
@@ -335,8 +424,9 @@ st.markdown(
          "trend": "Grouped by employee and date"},
         {"icon": "🟢", "value": n_eligible, "label": "Eligible Workdays",
          "trend": f"Span over {threshold_hours:g}h threshold"},
-        {"icon": "💵", "value": f"${result.total_premium_owed:,.2f}", "label": "Estimated Payroll Impact",
-         "trend": f"${premium_amount:,.2f} per flagged day", "accent": True},
+        {"icon": "💵", "value": format_money(result.total_premium_owed, currency),
+         "label": "Estimated Payroll Impact",
+         "trend": f"{format_money(premium_amount, currency)} per flagged day", "accent": True},
         {"icon": "🔍", "value": n_review, "label": "Manual Reviews",
          "trend": "Identity conflicts to confirm"},
     ]),
@@ -367,16 +457,16 @@ with tab_overview:
             # tie exactly. Naming one would imply a ranking that does not exist.
             ins_cards.append({"icon": "🥇", "label": "Highest Premium Employee",
                               "value": f"{len(tied)} employees tied",
-                              "note": f"each owed ${top_val:,.2f} - the premium is a flat rate"})
+                              "note": f"each owed {format_money(top_val, currency)} - the premium is a flat rate"})
         else:
             days = int((flagged_all["employee"] == by_emp.index[0]).sum())
             ins_cards.append({"icon": "🥇", "label": "Highest Premium Employee",
                               "value": str(by_emp.index[0]),
-                              "note": f"${top_val:,.2f} across {days} day(s)"})
+                              "note": f"{format_money(top_val, currency)} across {days} day(s)"})
     ins_cards.append({"icon": "🔍", "label": "Manual Reviews", "value": n_review,
                       "note": "Overlapping shifts under one name"})
     ins_cards.append({"icon": "💵", "label": "Estimated Payroll Impact",
-                      "value": f"${result.total_premium_owed:,.2f}",
+                      "value": format_money(result.total_premium_owed, currency),
                       "note": f"{n_eligible} eligible workday(s)"})
 
     st.markdown(theme.section("Payroll insights", "Computed directly from this file - not an AI call"),
@@ -508,7 +598,7 @@ with tab_eligible:
                 f"to investigate it</p>",
                 unsafe_allow_html=True,
             )
-            display = build_daily_display_table(view).reset_index(drop=True)
+            display = build_daily_display_table(view, currency).reset_index(drop=True)
             event = st.dataframe(
                 display, use_container_width=True, hide_index=True,
                 on_select="rerun", selection_mode="single-row", key="eligible_table",
@@ -545,7 +635,7 @@ with tab_eligible:
                             {"icon": "⚙️", "label": "Worked Hours", "value": format_span(sel["worked_hours"])},
                             {"icon": "📐", "label": "Daily Span", "value": format_span(sel["span_hours"]), "hi": True},
                             {"icon": "🎚️", "label": "Threshold", "value": f"{threshold_hours:g}h"},
-                            {"icon": "💵", "label": "Premium", "value": f"${sel['premium_owed']:,.2f}", "hi": True},
+                            {"icon": "💵", "label": "Premium", "value": format_money(sel["premium_owed"], currency), "hi": True},
                         ]),
                         unsafe_allow_html=True,
                     )
@@ -630,7 +720,7 @@ with tab_all:
                 "click any column header to sort</p>",
                 unsafe_allow_html=True,
             )
-            st.dataframe(build_daily_display_table(table), use_container_width=True, hide_index=True)
+            st.dataframe(build_daily_display_table(table, currency), use_container_width=True, hide_index=True)
 
 # ============================================================ Data Issues
 with tab_issues:
@@ -779,12 +869,12 @@ with tab_export:
             theme.facts([
                 {"icon": "📄", "label": "Sheets", "value": "3"},
                 {"icon": "🟢", "label": "Eligible rows", "value": n_eligible},
-                {"icon": "💵", "label": "Total premium", "value": f"${result.total_premium_owed:,.2f}", "hi": True},
+                {"icon": "💵", "label": "Total premium", "value": format_money(result.total_premium_owed, currency), "hi": True},
             ]),
             unsafe_allow_html=True,
         )
     with m2:
-        excel_bytes = build_excel(raw, shifts, result)
+        excel_bytes = build_excel(raw, shifts, result, rule=rule)
         st.download_button(
             "⬇️  Download Payroll Report (.xlsx)",
             data=excel_bytes,

@@ -8,6 +8,17 @@ from __future__ import annotations
 
 import pandas as pd
 
+from rules import CURRENCIES, DEFAULT_CURRENCY
+
+
+def format_money(value, currency: str = DEFAULT_CURRENCY) -> str:
+    """Format an amount with the selected currency's symbol. Display only -
+    it never changes the stored number, so eligibility and totals are
+    unaffected by the currency choice."""
+    if pd.isna(value):
+        return "—"
+    return f"{CURRENCIES.get(currency, '')}{value:,.2f}"
+
 
 def format_hhmm(dt) -> str:
     """Format a datetime as 'Jul 08, 9:00 AM' for display."""
@@ -27,7 +38,8 @@ def format_span(hours) -> str:
     return f"{h}h {m:02d}m"
 
 
-def build_daily_display_table(daily: pd.DataFrame) -> pd.DataFrame:
+def build_daily_display_table(daily: pd.DataFrame,
+                              currency: str = DEFAULT_CURRENCY) -> pd.DataFrame:
     """Presentation-friendly copy of the daily analysis table, used for both
     the Eligible Days and All Workdays tabs."""
     if daily.empty:
@@ -38,7 +50,8 @@ def build_daily_display_table(daily: pd.DataFrame) -> pd.DataFrame:
     out["Span"] = out["span_hours"].apply(format_span)
     out["Eligible"] = out["flagged"].map({True: "🟢 Yes", False: "—"})
     out["Manual Review"] = out["manual_review"].map({True: "🟡 Yes", False: "—"})
-    out["Premium"] = out["premium_owed"].apply(lambda v: f"${v:,.2f}" if v else "—")
+    out["Premium"] = out["premium_owed"].apply(
+        lambda v: format_money(v, currency) if v else "—")
     out["Worked"] = out["worked_hours"].apply(lambda v: f"{v:.2f}h" if pd.notna(v) else "—")
     out = out.rename(columns={
         "employee": "Employee",

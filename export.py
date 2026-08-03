@@ -21,13 +21,21 @@ which is a distinct concern from either.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import io
 
 import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from logic import SpreadOfHoursResult
+from logic import DEFAULT_THRESHOLD_HOURS, SpreadOfHoursResult
+from rules import RuleConfig, default_rule
+
+# Sheets 2 and 3 open with a compact metadata + totals block, then one blank
+# spacer row, then the real table header. Exported so tests and callers read
+# the position from here instead of hard-coding it.
+SUMMARY_BLOCK_ROWS = 8
+TABLE_HEADER_ROW = SUMMARY_BLOCK_ROWS + 2  # 8 block rows + 1 spacer + 1
 
 HEADER_FONT = Font(name="Arial", bold=True, color="FFFFFF")
 HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
@@ -121,9 +129,13 @@ def build_original_timesheet_sheet(raw: pd.DataFrame, shifts: pd.DataFrame, dail
     return out
 
 
-def build_eligible_workdays_sheet(daily: pd.DataFrame) -> pd.DataFrame:
+def build_eligible_workdays_sheet(daily: pd.DataFrame,
+                                  threshold_hours: float = DEFAULT_THRESHOLD_HOURS) -> pd.DataFrame:
     elig = daily[daily["flagged"]].copy()
-    elig["Reason"] = elig["span_hours"].map(lambda s: f"{s:.2f}h span > 10h threshold" if s else "")
+    # Uses the configured threshold rather than a hard-coded 10, so a custom
+    # rule's Reason text matches the rule that was actually applied.
+    elig["Reason"] = elig["span_hours"].map(
+        lambda s: f"{s:.2f}h span > {threshold_hours:g}h threshold" if s else "")
     elig["Validation Status"] = elig["manual_review"].map(
         {True: "Manual Review - Overlapping Shifts", False: "OK"}
     )
@@ -206,42 +218,61 @@ def _style_table(ws, df: pd.DataFrame, header_row: int, eligible_col: str | None
     ws.freeze_panes = ws.cell(row=header_row + 1, column=1).coordinate
 
 
-def build_excel(raw: pd.DataFrame, shifts: pd.DataFrame, result: SpreadOfHoursResult) -> bytes:
-    """Build the full 3-sheet Payroll Report workbook and return it as bytes."""
+def build_excel(raw: pd.DataFrame, shifts: pd.DataFrame, result: SpreadOfHoursResult,
+                rule: RuleConfig | None = None, analysis_date: str | None = None) -> bytes:
+    """Build the full 3-sheet Payroll Report workbook and return it as bytes.
+
+    `rule` records which configuration produced the numbers. It does not take
+    part in any calculation - the thresholds it carries were already applied by
+    logic.analyze() before this function is called. When omitted, the rule is
+    reconstructed from the result so existing callers keep working.
+    """
     daily = result.daily
 
+    if rule is None:
+        base = default_rule()
+        rule = RuleConfig(base.key, base.name, result.threshold_hours,
+                          result.premium_amount, base.currency)
+    if analysis_date is None:
+        analysis_date = _dt.date.today().isoformat()
+
     sheet1 = build_original_timesheet_sheet(raw, shifts, daily)
-    sheet2 = build_eligible_workdays_sheet(daily)
+    sheet2 = build_eligible_workdays_sheet(daily, result.threshold_hours)
     sheet3 = build_all_workdays_sheet(daily)
 
     total_workdays = len(daily)
     eligible_workdays = int(daily["flagged"].sum()) if not daily.empty else 0
     total_premium = result.total_premium_owed
 
+    # Rule metadata first, then the totals it produced.
+    summary = [
+        ("Rule Name", rule.name),
+        ("Daily Span Threshold (hrs)", rule.threshold_hours),
+        ("Premium Amount", rule.premium_amount),
+        ("Currency", rule.currency),
+        ("Analysis Date", analysis_date),
+        ("Total Workdays Analyzed", total_workdays),
+        ("Eligible Workdays", eligible_workdays),
+        (f"Total Premium Owed ({rule.currency})", total_premium),
+    ]
+
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        startrow = TABLE_HEADER_ROW - 1
         sheet1.to_excel(writer, sheet_name="Original Timesheet", index=False)
-        sheet2.to_excel(writer, sheet_name="Eligible Workdays", index=False, startrow=4)
-        sheet3.to_excel(writer, sheet_name="All Workdays", index=False, startrow=4)
+        sheet2.to_excel(writer, sheet_name="Eligible Workdays", index=False, startrow=startrow)
+        sheet3.to_excel(writer, sheet_name="All Workdays", index=False, startrow=startrow)
 
         wb = writer.book
 
         _style_table(wb["Original Timesheet"], sheet1, header_row=1, eligible_col="Eligible")
 
         ws2 = wb["Eligible Workdays"]
-        _write_summary_block(ws2, [
-            ("Total Workdays Analyzed", total_workdays),
-            ("Eligible Workdays", eligible_workdays),
-            ("Total Premium Owed", total_premium),
-        ])
-        _style_table(ws2, sheet2, header_row=5)
+        _write_summary_block(ws2, summary)
+        _style_table(ws2, sheet2, header_row=TABLE_HEADER_ROW)
 
         ws3 = wb["All Workdays"]
-        _write_summary_block(ws3, [
-            ("Total Workdays Analyzed", total_workdays),
-            ("Eligible Workdays", eligible_workdays),
-            ("Total Premium Owed", total_premium),
-        ])
-        _style_table(ws3, sheet3, header_row=5, eligible_col="Eligible")
+        _write_summary_block(ws3, summary)
+        _style_table(ws3, sheet3, header_row=TABLE_HEADER_ROW, eligible_col="Eligible")
 
     return buf.getvalue()
