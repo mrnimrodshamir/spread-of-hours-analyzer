@@ -33,20 +33,20 @@ CUSTOM = "custom"
 # jurisdictions; every other location maps to a single rule key.
 US = "US"
 LOCATIONS: dict[str, dict] = {
-    US: {"label": "\U0001F1FA\U0001F1F8 United States", "flag": "\U0001F1FA\U0001F1F8",
+    US: {"label": "United States", "flag": "us.svg",
          "name": "United States", "rules": [NEW_YORK, US_OTHER]},
-    "IL": {"label": "\U0001F1EE\U0001F1F1 Israel", "flag": "\U0001F1EE\U0001F1F1",
+    "IL": {"label": "Israel", "flag": "il.svg",
            "name": "Israel", "rules": [ISRAEL]},
-    "AU": {"label": "\U0001F1E6\U0001F1FA Australia", "flag": "\U0001F1E6\U0001F1FA",
+    "AU": {"label": "Australia", "flag": "au.svg",
            "name": "Australia", "rules": [AUSTRALIA]},
-    "GB": {"label": "\U0001F1EC\U0001F1E7 United Kingdom", "flag": "\U0001F1EC\U0001F1E7",
+    "GB": {"label": "United Kingdom", "flag": "gb.svg",
            "name": "United Kingdom", "rules": [UNITED_KINGDOM]},
-    "XX": {"label": "⚙️ Custom Rule", "flag": "⚙️",
+    "XX": {"label": "Custom Rule", "flag": "",
            "name": "Custom", "rules": [CUSTOM]},
 }
 DEFAULT_LOCATION = US
 
-JURISDICTION_LABELS = {NEW_YORK: "New York", US_OTHER: "Other / Custom State Rule"}
+JURISDICTION_LABELS = {NEW_YORK: "New York", US_OTHER: "Other US State"}
 
 CURRENCIES: dict[str, str] = {
     "USD": "$", "EUR": "€", "GBP": "£", "ILS": "₪", "AUD": "A$",
@@ -65,14 +65,14 @@ MANUAL_DISCLAIMER = (
 
 RULE_OPTIONS: dict[str, dict[str, str]] = {
     NEW_YORK: {
-        "label": "\U0001F1FA\U0001F1F8 United States — New York",
-        "badge": "\U0001F1FA\U0001F1F8 New York — Statutory Preset",
+        "label": "United States — New York",
+        "badge": "New York — Statutory Preset",
         "location": US, "jurisdiction": "New York",
         "name": "New York Spread of Hours",
         "status": "Statutory Preset — Simplified Assignment Rule",
         "manual": "",  # empty => preconfigured preset
         "currency": "USD",
-        "about_title": "\U0001F1FA\U0001F1F8 New York — Spread of Hours",
+        "about_title": "New York — Spread of Hours",
         "about_text": (
             "Daily Span is measured from the employee's first valid clock-in to the "
             "final valid clock-out of the workday, including gaps between shifts. "
@@ -82,77 +82,77 @@ RULE_OPTIONS: dict[str, dict[str, str]] = {
         "about_note": NY_DISCLAIMER,
     },
     US_OTHER: {
-        "label": "\U0001F1FA\U0001F1F8 United States — Other / Custom State Rule",
-        "badge": "\U0001F1FA\U0001F1F8 United States — Custom State Rule",
-        "location": US, "jurisdiction": "Other / Custom State",
-        "name": "Custom State Rule",
-        "status": "Custom State or Company Rule",
+        "label": "United States — Other US State",
+        "badge": "United States — Company Policy",
+        "location": US, "jurisdiction": "Other US State",
+        "name": "Company Policy",
+        "status": "Company Policy",
         "manual": "Rule Name", "currency": "USD",
-        "about_title": "\U0001F1FA\U0001F1F8 United States — Custom State Rule",
+        "about_title": "United States — Other US State",
         "about_text": (
-            "There is no uniform United States Spread of Hours rule. Outside New York, "
-            "configure the state or company rule that applies. Eligibility is calculated "
-            "from the first valid clock-in to the final valid clock-out for each employee "
-            "and workday."
+            "Spread of Hours rules are set at state level, and New York's is the only "
+            "one preconfigured here.\n\n"
+            "If your organisation applies a rule in another state, configure it below "
+            "to analyse workdays using your own policy."
         ),
         "about_note": MANUAL_DISCLAIMER,
     },
     ISRAEL: {
-        "label": "\U0001F1EE\U0001F1F1 Israel",
-        "badge": "\U0001F1EE\U0001F1F1 Israel — Company Rule",
+        "label": "Israel",
+        "badge": "Israel — Company Policy",
         "location": "IL", "jurisdiction": "Israel",
-        "name": "Israel Company Rule",
-        "status": "Agreement or Company Rule",
+        "name": "Company Policy",
+        "status": "Company Policy",
         "manual": "Rule Name", "currency": "ILS",
-        "about_title": "\U0001F1EE\U0001F1F1 Israel — Custom Workday Rule",
+        "about_title": "Israel — Workday Rule",
         "about_text": (
-            "This prototype does not apply a general nationwide Spread of Hours premium "
-            "for Israel. A relevant entitlement may arise from an employment agreement, "
-            "collective agreement, extension order or company policy. The analysis uses "
-            "only the manually configured rule."
+            "Israel does not have one nationwide Spread of Hours premium.\n\n"
+            "If your organisation applies such a rule through a collective agreement, "
+            "employment agreement or company policy, configure it below."
         ),
         "about_note": MANUAL_DISCLAIMER,
     },
     AUSTRALIA: {
-        "label": "\U0001F1E6\U0001F1FA Australia",
-        "badge": "\U0001F1E6\U0001F1FA Australia — Award-Based Rule",
+        "label": "Australia",
+        "badge": "Australia — Modern Award Rule",
         "location": "AU", "jurisdiction": "Australia",
-        "name": "Award Broken-Shift Rule",
-        "status": "Award-Based Manual Rule",
-        "manual": "Award / Rule Name", "currency": "AUD",
-        "about_title": "\U0001F1E6\U0001F1FA Australia — Broken Shift Rules",
+        "name": "Australia Modern Award",
+        "status": "Modern Award Rule",
+        "manual": "Rule Name", "currency": "AUD",
+        "about_title": "Australia — Modern Award Rule",
         "about_text": (
-            "Australia does not have one universal Spread of Hours premium. Broken-shift "
-            "allowances and maximum spans may depend on the applicable Modern Award, "
-            "enterprise agreement, industry and employee classification. This prototype "
-            "applies only the manually configured rule."
+            "Australia does not have a single nationwide Spread of Hours rule.\n\n"
+            "Eligibility may depend on the employee's applicable Modern Award, "
+            "enterprise agreement or company policy.\n\n"
+            "Configure the applicable rule below to analyse workdays using your "
+            "organisation's policy."
         ),
         "about_note": MANUAL_DISCLAIMER,
     },
     UNITED_KINGDOM: {
-        "label": "\U0001F1EC\U0001F1E7 United Kingdom",
-        "badge": "\U0001F1EC\U0001F1E7 United Kingdom — Contract Rule",
+        "label": "United Kingdom",
+        "badge": "United Kingdom — Company Rule",
         "location": "GB", "jurisdiction": "United Kingdom",
-        "name": "UK Contract Rule",
-        "status": "Contract or Company Rule",
+        "name": "Company Rule",
+        "status": "Company Rule",
         "manual": "Rule Name", "currency": "GBP",
-        "about_title": "\U0001F1EC\U0001F1E7 United Kingdom — Custom Workday Rule",
+        "about_title": "United Kingdom — Workday Rule",
         "about_text": (
-            "This prototype does not apply a general statutory Spread of Hours premium "
-            "for the United Kingdom. Employers may configure a contractual or company "
-            "rule. Working-time and rest requirements are separate and are not "
-            "calculated here."
+            "The United Kingdom does not generally apply a statutory Spread of Hours "
+            "premium.\n\n"
+            "If your organisation uses a contractual or internal policy, configure it "
+            "below."
         ),
         "about_note": MANUAL_DISCLAIMER,
     },
     CUSTOM: {
-        "label": "⚙️ Custom Rule",
+        "label": "Custom Rule",
         "badge": "⚙️ Custom Rule",
         "location": "XX", "jurisdiction": "Custom",
         "name": "Custom Spread Rule",
         "status": "Custom Rule",
         "manual": "Rule Name", "currency": "USD",
-        "about_title": "⚙️ Custom Spread of Hours Rule",
+        "about_title": "Custom Spread of Hours Rule",
         "about_text": (
             "Define the maximum daily span and premium used for this analysis. "
             "Eligibility is calculated from the first valid clock-in to the final "

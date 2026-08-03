@@ -447,10 +447,51 @@ hr, [data-testid="stDivider"]{border-color:var(--line) !important;}
 """
 
 
+def _flag_css() -> str:
+    """Render the bundled SVG flag assets into the Work Location selector.
+
+    Real SVGs are used instead of emoji flags because Windows does not render
+    regional-indicator characters at all - it falls back to the two-letter
+    code ("us", "gb"). Each file is inlined as a data URI so the page stays
+    self-contained, and positioned via ::before on the nth radio option.
+    """
+    import base64
+    from pathlib import Path
+
+    order = ["us.svg", "il.svg", "au.svg", "gb.svg"]   # selector order
+    flags_dir = Path(__file__).parent / "assets" / "flags"
+    out = [
+        # Reserve room and vertically centre the label text for every option.
+        '[class*="st-key-loc_pick"] [role="radiogroup"] label{'
+        'display:inline-flex;align-items:center;gap:8px;}'
+    ]
+    for i, fname in enumerate(order, start=1):
+        f = flags_dir / fname
+        if not f.exists():
+            continue
+        b64 = base64.b64encode(f.read_bytes()).decode("ascii")
+        out.append(
+            f'[class*="st-key-loc_pick"] [role="radiogroup"] '
+            f'label:nth-of-type({i})::before{{'
+            f'content:"";width:22px;height:15px;flex:0 0 auto;'
+            f'border-radius:2px;border:1px solid rgba(15,23,42,.14);'
+            f'background-image:url("data:image/svg+xml;base64,{b64}");'
+            f'background-size:cover;background-position:center;}}'
+        )
+    # The Custom Rule option is not a country - give it a gear glyph instead.
+    out.append(
+        '[class*="st-key-loc_pick"] [role="radiogroup"] label:nth-of-type(5)::before{'
+        'content:"\\2699";width:22px;height:15px;flex:0 0 auto;display:flex;'
+        'align-items:center;justify-content:center;font-size:14px;color:#64748B;}'
+    )
+    return "<style>" + "".join(out) + "</style>"
+
+
 def inject() -> None:
     """Inject the design system. Called once, at the top of app.py."""
     import streamlit as st
     st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown(_flag_css(), unsafe_allow_html=True)
 
 
 # --------------------------------------------------------------------------

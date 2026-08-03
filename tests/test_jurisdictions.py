@@ -45,10 +45,10 @@ def test_all_connecteam_locations_present():
     check("Exactly five work locations are offered", len(rules.LOCATIONS) == 5)
 
     # Flags: each country carries its own regional-indicator pair.
-    check("United States shows its flag", rules.LOCATIONS["US"]["flag"] == "\U0001F1FA\U0001F1F8")
-    check("Israel shows its flag", rules.LOCATIONS["IL"]["flag"] == "\U0001F1EE\U0001F1F1")
-    check("Australia shows its flag", rules.LOCATIONS["AU"]["flag"] == "\U0001F1E6\U0001F1FA")
-    check("United Kingdom shows its flag", rules.LOCATIONS["GB"]["flag"] == "\U0001F1EC\U0001F1E7")
+    check("United States shows its flag", rules.LOCATIONS["US"]["flag"] == "us.svg")
+    check("Israel shows its flag", rules.LOCATIONS["IL"]["flag"] == "il.svg")
+    check("Australia shows its flag", rules.LOCATIONS["AU"]["flag"] == "au.svg")
+    check("United Kingdom shows its flag", rules.LOCATIONS["GB"]["flag"] == "gb.svg")
     check("All four country flags are distinct",
           len({rules.LOCATIONS[k]["flag"] for k in ["US", "IL", "AU", "GB"]}) == 4)
 
@@ -78,8 +78,8 @@ def test_each_location_has_its_own_explanation():
     expectations = {
         rules.NEW_YORK: ("New York", "exceeds 10 hours"),
         rules.AUSTRALIA: ("Australia", "Modern Award"),
-        rules.UNITED_KINGDOM: ("United Kingdom", "Working-time and rest requirements"),
-        rules.ISRAEL: ("Israel", "extension order"),
+        rules.UNITED_KINGDOM: ("United Kingdom", "contractual or internal policy"),
+        rules.ISRAEL: ("Israel", "collective agreement"),
         rules.CUSTOM: ("Custom", "first valid clock-in"),
     }
     for key, (title_bit, text_bit) in expectations.items():
@@ -88,20 +88,20 @@ def test_each_location_has_its_own_explanation():
         check(f"{key}: about-text mentions '{text_bit}'", text_bit in opt["about_text"])
 
     check("Australia does not claim a universal statutory rule",
-          "does not have one universal" in rules.RULE_OPTIONS[rules.AUSTRALIA]["about_text"])
+          "does not have a single nationwide" in rules.RULE_OPTIONS[rules.AUSTRALIA]["about_text"])
     check("United Kingdom does not claim a statutory premium",
-          "does not apply a general statutory" in rules.RULE_OPTIONS[rules.UNITED_KINGDOM]["about_text"])
+          "does not generally apply a statutory" in rules.RULE_OPTIONS[rules.UNITED_KINGDOM]["about_text"])
     check("Israel does not claim a nationwide premium",
-          "does not apply a general nationwide" in rules.RULE_OPTIONS[rules.ISRAEL]["about_text"])
+          "does not have one nationwide" in rules.RULE_OPTIONS[rules.ISRAEL]["about_text"])
     check("New York carries the assignment disclaimer",
           "simplified rule provided in the assignment"
           in rules.RULE_OPTIONS[rules.NEW_YORK]["about_note"])
 
     # Rule statuses, exactly as specified.
-    check("US Other status", rules.RULE_OPTIONS[rules.US_OTHER]["status"] == "Custom State or Company Rule")
-    check("Australia status", rules.RULE_OPTIONS[rules.AUSTRALIA]["status"] == "Award-Based Manual Rule")
-    check("United Kingdom status", rules.RULE_OPTIONS[rules.UNITED_KINGDOM]["status"] == "Contract or Company Rule")
-    check("Israel status", rules.RULE_OPTIONS[rules.ISRAEL]["status"] == "Agreement or Company Rule")
+    check("US Other status", rules.RULE_OPTIONS[rules.US_OTHER]["status"] == "Company Policy")
+    check("Australia status", rules.RULE_OPTIONS[rules.AUSTRALIA]["status"] == "Modern Award Rule")
+    check("United Kingdom status", rules.RULE_OPTIONS[rules.UNITED_KINGDOM]["status"] == "Company Rule")
+    check("Israel status", rules.RULE_OPTIONS[rules.ISRAEL]["status"] == "Company Policy")
 
     # Default currency per location.
     check("Israel defaults to ILS", rules.RULE_OPTIONS[rules.ISRAEL]["currency"] == "ILS")
@@ -206,7 +206,7 @@ def test_location_metadata_in_workbook():
         check(f"{sheet}: Work Location recorded", m.get("Work Location") == "Australia")
         check(f"{sheet}: Jurisdiction recorded", m.get("Jurisdiction") == "Australia")
         check(f"{sheet}: Rule Name recorded", m.get("Rule Name") == "SCHADS Broken Shift")
-        check(f"{sheet}: Rule Status recorded", m.get("Rule Status") == "Award-Based Manual Rule")
+        check(f"{sheet}: Rule Status recorded", m.get("Rule Status") == "Modern Award Rule")
         check(f"{sheet}: Threshold recorded", m.get("Daily Span Threshold (hrs)") == 9.0)
         check(f"{sheet}: Premium recorded", m.get("Premium Amount") == 22.50)
         check(f"{sheet}: Currency recorded", m.get("Currency") == "AUD")
