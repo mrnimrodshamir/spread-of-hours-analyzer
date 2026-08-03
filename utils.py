@@ -49,6 +49,10 @@ def build_daily_display_table(daily: pd.DataFrame,
     out["Last Out"] = out["last_out"].apply(format_hhmm)
     out["Span"] = out["span_hours"].apply(format_span)
     out["Eligible"] = out["flagged"].map({True: "🟢 Yes", False: "—"})
+    if "overnight" in out.columns:
+        out["Overnight"] = out["overnight"].map({True: "🌙 Yes", False: "—"})
+    else:
+        out["Overnight"] = "—"
     out["Manual Review"] = out["manual_review"].map({True: "🟡 Yes", False: "—"})
     out["Premium"] = out["premium_owed"].apply(
         lambda v: format_money(v, currency) if v else "—")
@@ -61,7 +65,8 @@ def build_daily_display_table(daily: pd.DataFrame,
     })
     return out[[
         "Employee", "Date", "First In", "Last Out", "Worked",
-        "Span", "Span (hrs)", "Shifts", "Eligible", "Manual Review", "Premium",
+        "Span", "Span (hrs)", "Shifts", "Overnight", "Eligible",
+        "Manual Review", "Premium",
     ]]
 
 

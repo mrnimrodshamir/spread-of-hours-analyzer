@@ -67,7 +67,7 @@ class SpreadOfHoursResult:
 def _empty_daily() -> pd.DataFrame:
     df = pd.DataFrame(columns=[
         "employee", "workday", "first_in", "last_out", "worked_hours",
-        "span_hours", "shift_count", "flagged", "premium_owed", "reason",
+        "span_hours", "shift_count", "overnight", "flagged", "premium_owed", "reason",
         "manual_review", "manual_review_reason",
     ])
     # Explicit dtypes matter here: filtering an empty DataFrame with an
@@ -78,6 +78,7 @@ def _empty_daily() -> pd.DataFrame:
     # caught while testing the original header-only Connecteam export.
     df["flagged"] = df["flagged"].astype(bool)
     df["manual_review"] = df["manual_review"].astype(bool)
+    df["overnight"] = df["overnight"].astype(bool)
     return df
 
 
@@ -128,6 +129,7 @@ def analyze(
             last_out=("out_dt", "max"),
             shift_count=("in_dt", "count"),
             worked_hours=("shift_hours", "sum"),
+            overnight=("overnight", "any"),
         )
         .reset_index()
         .rename(columns={"start_date": "workday"})
@@ -167,32 +169,48 @@ def _detect_overlaps(complete_shifts: pd.DataFrame) -> pd.DataFrame:
     plus a late-night shift the same Start Date) is normal single-person
     behavior and must not trigger a false "possible duplicate" warning.
     """
-    rows = []
-    for (employee, workday), grp in complete_shifts.groupby(["employee", "start_date"]):
-        if len(grp) < 2:
-            continue
+    reasons: dict[tuple, str] = {}
+
+    def _note(employee, workday, text):
+        if (employee, workday) not in reasons:
+            reasons[(employee, workday)] = text
+
+    # Compare every pair of a person's shifts by their REAL intervals, across
+    # all attributed workdays. An overnight shift attributed to Monday can
+    # overlap a shift attributed to Tuesday; grouping per-workday alone could
+    # never see that. Workdays are NOT merged - only the review flag is shared.
+    for employee, grp in complete_shifts.groupby("employee"):
         grp = grp.sort_values("in_dt")
-        intervals = list(zip(grp["in_dt"], grp["out_dt"]))
-        overlap_found = False
-        for i in range(1, len(intervals)):
-            prev_out = intervals[i - 1][1]
-            cur_in = intervals[i][0]
-            if cur_in < prev_out:  # next shift starts before the previous one ended
-                overlap_found = True
-                break
-        if overlap_found:
-            rows.append({
-                "employee": employee, "workday": workday,
-                "manual_review": True,
-                "manual_review_reason": (
+        recs = list(zip(grp["in_dt"], grp["out_dt"], grp["start_date"]))
+        for i in range(1, len(recs)):
+            prev_in, prev_out, prev_day = recs[i - 1]
+            cur_in, cur_out, cur_day = recs[i]
+            if cur_in >= prev_out:            # no overlap
+                continue
+            if prev_day == cur_day:
+                text = (
                     "Overlapping shifts under the same name on the same day - "
                     "physically impossible for one person. Likely two different "
                     "employees sharing a name."
-                ),
-            })
-    if not rows:
+                )
+                _note(employee, cur_day, text)
+            else:
+                text = (
+                    f"Shift assigned to {prev_day} overlaps a shift assigned to "
+                    f"{cur_day} from {cur_in:%H:%M} to {min(prev_out, cur_out):%H:%M}. "
+                    "One person cannot work two shifts at once - check the source "
+                    "dates or whether two employees share this name."
+                )
+                # Flag BOTH workdays: each is individually suspect.
+                _note(employee, prev_day, text)
+                _note(employee, cur_day, text)
+
+    if not reasons:
         return pd.DataFrame(columns=["employee", "workday", "manual_review", "manual_review_reason"])
-    return pd.DataFrame(rows)
+    return pd.DataFrame([
+        {"employee": e, "workday": d, "manual_review": True, "manual_review_reason": t}
+        for (e, d), t in reasons.items()
+    ])
 
 
 def classify_issues(shifts: pd.DataFrame) -> pd.DataFrame:
@@ -224,7 +242,17 @@ def classify_issues(shifts: pd.DataFrame) -> pd.DataFrame:
 
         issue = None
         details = ""
-        if date_invalid:
+        if r.get("invalid_date_range", False):
+            # Checked before the generic date check: both dates parsed fine,
+            # they simply contradict each other.
+            issue = "Invalid Date Range"
+            details = (f"End Date {r['end_date']} precedes Start Date {r['start_date']}")
+        elif r.get("ambiguous_overnight", False):
+            # Looks overnight but the source never said so - never rolled forward.
+            issue = "Ambiguous Overnight Shift"
+            details = ("End Date is missing and Out is earlier than In. The shift "
+                       "may cross midnight, but the export does not confirm it.")
+        elif date_invalid:
             issue = "Invalid Date"
             details = "Start Date or End Date could not be parsed"
         elif in_present and not out_present:

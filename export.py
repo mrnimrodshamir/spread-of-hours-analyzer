@@ -78,8 +78,8 @@ def build_original_timesheet_sheet(raw: pd.DataFrame, shifts: pd.DataFrame, dail
         # compute, but the sheet must still exist with the right columns
         # rather than crashing on string concatenation over an empty Series.
         out = raw.copy()
-        for col in ["Spread Workday", "Worked Hours", "Daily Span", "Eligible",
-                    "Premium Amount", "Validation Status", "Review Note"]:
+        for col in ["Spread Workday", "Overnight Shift", "Worked Hours", "Daily Span",
+                    "Eligible", "Premium Amount", "Validation Status", "Review Note"]:
             out[col] = None
         return out
 
@@ -107,18 +107,27 @@ def build_original_timesheet_sheet(raw: pd.DataFrame, shifts: pd.DataFrame, dail
         )
     )
 
+    # Per-ROW overnight flag: whether that individual shift crossed midnight,
+    # taken from the source's own Start/End dates.
+    per_shift["overnight_row"] = per_shift["overnight_x"].fillna(False) \
+        if "overnight_x" in per_shift.columns else per_shift["overnight"].fillna(False)
+    per_shift["overnight_row"] = per_shift["overnight_row"].astype(bool).map(
+        {True: "Yes", False: "No"})
+
     computed = per_shift.set_index("source_row")[[
-        "spread_workday", "worked_hours", "span_hours", "eligible",
+        "spread_workday", "overnight_row", "worked_hours", "span_hours", "eligible",
         "premium_display", "validation_status", "review_note",
     ]]
 
     out = raw.copy()
     out = out.join(computed, how="left")
     out["eligible"] = out["eligible"].fillna(False)
+    out["overnight_row"] = out["overnight_row"].fillna("No")
     out["validation_status"] = out["validation_status"].fillna("Skipped - No employee name")
     out["review_note"] = out["review_note"].fillna("")
     out = out.rename(columns={
         "spread_workday": "Spread Workday",
+        "overnight_row": "Overnight Shift",
         "worked_hours": "Worked Hours",
         "span_hours": "Daily Span",
         "eligible": "Eligible",
@@ -142,11 +151,11 @@ def build_eligible_workdays_sheet(daily: pd.DataFrame,
     elig = elig.rename(columns={
         "employee": "Employee", "workday": "Date", "first_in": "First In",
         "last_out": "Last Out", "worked_hours": "Worked Hours",
-        "span_hours": "Daily Span", "shift_count": "Shift Count",
+        "span_hours": "Daily Span", "shift_count": "Shift Count", "overnight": "Overnight Shift",
         "premium_owed": "Premium",
     })
     return elig[["Employee", "Date", "First In", "Last Out", "Worked Hours",
-                 "Daily Span", "Shift Count", "Premium", "Reason", "Validation Status"]]
+                 "Daily Span", "Shift Count", "Overnight Shift", "Premium", "Reason", "Validation Status"]]
 
 
 def build_all_workdays_sheet(daily: pd.DataFrame) -> pd.DataFrame:
@@ -157,11 +166,11 @@ def build_all_workdays_sheet(daily: pd.DataFrame) -> pd.DataFrame:
     d = d.rename(columns={
         "employee": "Employee", "workday": "Date", "first_in": "First In",
         "last_out": "Last Out", "worked_hours": "Worked Hours",
-        "span_hours": "Daily Span", "shift_count": "Shift Count",
+        "span_hours": "Daily Span", "shift_count": "Shift Count", "overnight": "Overnight Shift",
         "flagged": "Eligible", "premium_owed": "Premium",
     })
     return d[["Employee", "Date", "First In", "Last Out", "Worked Hours",
-              "Daily Span", "Shift Count", "Eligible", "Premium", "Validation Status"]]
+              "Daily Span", "Shift Count", "Overnight Shift", "Eligible", "Premium", "Validation Status"]]
 
 
 def _write_summary_block(ws, labels_values: list[tuple[str, object]], start_row: int = 1) -> int:

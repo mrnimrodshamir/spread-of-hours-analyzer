@@ -622,6 +622,8 @@ with tab_eligible:
                         "<span style='font-size:20px'>🧾</span>"
                         f"<span class='t-h1' style='font-size:19px'>{sel['employee']}</span>"
                         f"<span class='badge info'><span class='dot'></span>{sel['workday']}</span>"
+                        + (theme.badge("info", "🌙 Overnight shift")
+                           if sel.get("overnight", False) else "")
                         + (theme.badge("warn", "Manual review") if sel["manual_review"] else "")
                         + "</div>",
                         unsafe_allow_html=True,
@@ -630,8 +632,10 @@ with tab_eligible:
                     st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
                     st.markdown(
                         theme.facts([
-                            {"icon": "🕓", "label": "First In", "value": format_hhmm(sel["first_in"])},
-                            {"icon": "🕗", "label": "Last Out", "value": format_hhmm(sel["last_out"])},
+                            {"icon": "🕓", "label": "First Start", "value": format_hhmm(sel["first_in"])},
+                            {"icon": "🕗", "label": "Final End", "value": format_hhmm(sel["last_out"])},
+                            {"icon": "🌙", "label": "Overnight",
+                             "value": "Yes" if sel.get("overnight", False) else "No"},
                             {"icon": "⚙️", "label": "Worked Hours", "value": format_span(sel["worked_hours"])},
                             {"icon": "📐", "label": "Daily Span", "value": format_span(sel["span_hours"]), "hi": True},
                             {"icon": "🎚️", "label": "Threshold", "value": f"{threshold_hours:g}h"},

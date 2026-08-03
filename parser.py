@@ -153,8 +153,10 @@ def load_with_raw(file) -> tuple[pd.DataFrame, pd.DataFrame]:
     # Parse Start Date / End Date as dates
     start_date_raw = raw[colmap["start_date"]]
     end_date_raw = raw[colmap["end_date"]]
-    df["start_date"] = pd.to_datetime(start_date_raw, errors="coerce").dt.date
-    df["end_date"] = pd.to_datetime(end_date_raw, errors="coerce").dt.date
+    start_dt = pd.to_datetime(start_date_raw, errors="coerce")
+    end_dt = pd.to_datetime(end_date_raw, errors="coerce")
+    df["start_date"] = start_dt.dt.date
+    df["end_date"] = end_dt.dt.date
 
     # Parse In/Out as times, then combine with their respective dates.
     # Connecteam exports "In"/"Out" as time-of-day strings (e.g. "9:00 AM").
@@ -166,6 +168,26 @@ def load_with_raw(file) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     # A row has usable clock data only if both timestamps parsed successfully.
     df["has_clock_times"] = df["in_dt"].notna() & df["out_dt"].notna()
+
+    # ---- overnight / ambiguity flags -------------------------------------
+    # These are DERIVED from the source's own dates. Nothing here infers or
+    # rolls a date forward: an overnight shift is recognised only because the
+    # export gave an End Date later than the Start Date.
+    df["overnight"] = df["has_clock_times"] & (
+        df["out_dt"].dt.normalize() > df["in_dt"].dt.normalize()
+    )
+
+    # End Date is missing AND the clock-out time-of-day precedes the clock-in.
+    # This *looks* like an overnight shift but the source never says so, so it
+    # is surfaced for manual review rather than silently rolled to the next day.
+    in_tod = _time_of_day(in_time_raw)
+    out_tod = _time_of_day(out_time_raw)
+    df["ambiguous_overnight"] = (
+        end_dt.isna() & in_tod.notna() & out_tod.notna() & (out_tod < in_tod)
+    )
+
+    # The source contradicts itself: the shift ends on a date before it starts.
+    df["invalid_date_range"] = start_dt.notna() & end_dt.notna() & (end_dt < start_dt)
 
     # Drop rows with no employee name at all (e.g. trailing fully-blank rows
     # some exports include) from the shifts frame used for calculation, but
@@ -189,6 +211,17 @@ def load_timesheet(file) -> pd.DataFrame:
     """
     _, shifts = load_with_raw(file)
     return shifts
+
+
+def _time_of_day(time_series: pd.Series) -> pd.Series:
+    """Parse a clock-time column on its own (no date), used only to compare
+    In vs Out as times-of-day when the source gives no End Date. All values
+    land on the same arbitrary default date, so the comparison is purely
+    time-of-day. Blank -> NaT."""
+    s = time_series.fillna("").astype(str).str.strip()
+    blank = s.eq("") | s.str.lower().eq("nat")
+    parsed = pd.to_datetime(s, errors="coerce", format="mixed")
+    return parsed.mask(blank)
 
 
 def _combine_date_time(date_series: pd.Series, time_series: pd.Series) -> pd.Series:
