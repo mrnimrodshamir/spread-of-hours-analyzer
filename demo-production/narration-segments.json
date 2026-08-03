@@ -1,0 +1,43 @@
+{
+  "voice": {
+    "engine": "ElevenLabs (via text2speech_v2)",
+    "name": "Grant",
+    "voice_id": "7fca156f-f446-4ae5-a811-2a61b253eff0",
+    "voice_type": "preset",
+    "accent": "American English",
+    "rationale": "Calm, professional male read with an even business cadence - reads as an experienced product specialist rather than a trailer voice or an ad."
+  },
+  "pace_target_wps": 2.6,
+  "segments": [
+    {
+      "id": "s1",
+      "scene": "Title card + landing hero",
+      "text": "Payroll teams lose hours checking timesheets by hand. The Spread of Hours Analyzer does it in seconds."
+    },
+    {
+      "id": "s2",
+      "scene": "Upload the Connecteam export and process it",
+      "text": "Start with a Connecteam timesheet export. Drop in the file, and the analyzer validates it, rebuilds every workday from its shifts, and measures each one from first clock-in to last clock-out."
+    },
+    {
+      "id": "s3",
+      "scene": "Summary card and dashboard KPIs",
+      "text": "In one pass you see the whole picture. Seven employees, six workdays, and four days where the daily span crossed the ten hour threshold. Sixty-eight dollars in estimated premium."
+    },
+    {
+      "id": "s4",
+      "scene": "Eligible workday drill-down and shift timeline",
+      "text": "Open any flagged day to see why. Maya Levin worked eight hours, but a long midday gap stretched her workday to thirteen. Eligibility follows the span, not the hours worked, and the shift timeline makes that visible instantly."
+    },
+    {
+      "id": "s5",
+      "scene": "Data issues and manual review",
+      "text": "The analyzer also surfaces what it cannot decide. Overlapping shifts under one name are flagged for manual review, never silently merged into a payable day."
+    },
+    {
+      "id": "s6",
+      "scene": "Excel export and closing card",
+      "text": "Export the annotated workbook, and payroll has every original row plus the span, the premium, and the review status. Flagged days should still be reviewed against your organization's own policies."
+    }
+  ]
+}

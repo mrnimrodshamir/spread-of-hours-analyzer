@@ -36,3 +36,8 @@ uploads/
 
 # Local run artifacts
 *.log
+
+# Demo production working files (large media, regenerable)
+demo-production/recordings/
+demo-production/output/
+demo-production/assets/narration/

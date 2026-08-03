@@ -571,11 +571,11 @@ with tab_overview:
                 tooltip=[alt.Tooltip("Workday:N", title="Workday"),
                          alt.Tooltip("worked_hours:Q", title="Worked (h)", format=".2f")],
             )
-            rule = alt.Chart(pd.DataFrame({"t": [threshold_hours]})).mark_rule(
+            threshold_line = alt.Chart(pd.DataFrame({"t": [threshold_hours]})).mark_rule(
                 color="#DC2626", strokeDash=[5, 4], size=1.5
             ).encode(x="t:Q")
             st.altair_chart(
-                (span_bar + worked_bar + rule).properties(
+                (span_bar + worked_bar + threshold_line).properties(
                     height=max(210, 34 * len(top_days)), width="container"
                 ).configure_view(stroke=None)
             )
