@@ -34,7 +34,7 @@ from rules import RuleConfig, default_rule
 # Sheets 2 and 3 open with a compact metadata + totals block, then one blank
 # spacer row, then the real table header. Exported so tests and callers read
 # the position from here instead of hard-coding it.
-SUMMARY_BLOCK_ROWS = 8
+SUMMARY_BLOCK_ROWS = 12
 TABLE_HEADER_ROW = SUMMARY_BLOCK_ROWS + 2  # 8 block rows + 1 spacer + 1
 
 HEADER_FONT = Font(name="Arial", bold=True, color="FFFFFF")
@@ -255,11 +255,15 @@ def build_excel(raw: pd.DataFrame, shifts: pd.DataFrame, result: SpreadOfHoursRe
 
     # Rule metadata first, then the totals it produced.
     summary = [
+        ("Work Location", rule.work_location),
+        ("Jurisdiction", rule.jurisdiction),
         ("Rule Name", rule.name),
+        ("Rule Status", rule.status),
         ("Daily Span Threshold (hrs)", rule.threshold_hours),
         ("Premium Amount", rule.premium_amount),
         ("Currency", rule.currency),
         ("Analysis Date", analysis_date),
+        ("Disclaimer", rule.disclaimer or "Manually configured rule."),
         ("Total Workdays Analyzed", total_workdays),
         ("Eligible Workdays", eligible_workdays),
         (f"Total Premium Owed ({rule.currency})", total_premium),

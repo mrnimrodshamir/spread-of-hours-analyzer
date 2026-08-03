@@ -54,23 +54,40 @@ PIPELINE_STEPS = [
 
 ss = st.session_state
 ss.setdefault("stage", "landing")
-ss.setdefault("threshold", DEFAULT_THRESHOLD_HOURS)
-ss.setdefault("premium", DEFAULT_PREMIUM_AMOUNT)
 ss.setdefault("source", None)
 ss.setdefault("nonce", 0)
-ss.setdefault("rule_kind", rules.DEFAULT_RULE)          # New York by default
-ss.setdefault("custom_name", rules.RULE_OPTIONS[rules.CUSTOM]["name"])
-ss.setdefault("currency", rules.DEFAULT_CURRENCY)
+ss.setdefault("location", rules.DEFAULT_LOCATION)       # United States by default
+ss.setdefault("us_jur", rules.NEW_YORK)                 # New York by default
+ss.setdefault("rule_names", {})                         # rule key -> name
+ss.setdefault("rule_vals", {})                          # rule key -> (threshold, premium)
+ss.setdefault("currency", rules.DEFAULT_CURRENCY)       # Custom Rule only
+
+
+def active_key() -> str:
+    """The rule key implied by the selected work location (+ US jurisdiction)."""
+    keys = rules.LOCATIONS[ss.location]["rules"]
+    return ss.us_jur if ss.location == rules.US else keys[0]
+
+
+def rule_values(key: str) -> tuple[float, float]:
+    """Per-rule threshold/premium. The New York preset ships configured; every
+    manual rule starts at zero so it cannot silently calculate before the user
+    has actually set it up."""
+    if key not in ss.rule_vals:
+        ss.rule_vals[key] = ((rules.NY_THRESHOLD_HOURS, rules.NY_PREMIUM_AMOUNT)
+                             if key == rules.NEW_YORK else (0.0, 0.0))
+    return ss.rule_vals[key]
 
 
 def current_rule() -> RuleConfig:
     """Assemble the selected rule from UI state. Carries values only - the
-    calculation itself stays in logic.analyze()."""
-    if ss.rule_kind == rules.CUSTOM:
-        return RuleConfig(rules.CUSTOM, ss.custom_name or "Custom Spread Rule",
-                          float(ss.threshold), float(ss.premium), ss.currency)
-    return RuleConfig(rules.NEW_YORK, rules.RULE_OPTIONS[rules.NEW_YORK]["name"],
-                      float(ss.threshold), float(ss.premium), rules.NY_CURRENCY)
+    calculation itself stays in logic.analyze(), shared by every location."""
+    key = active_key()
+    opt = rules.RULE_OPTIONS[key]
+    th, pr = rule_values(key)
+    name = ss.rule_names.get(key, opt["name"])
+    currency = ss.currency if key == rules.CUSTOM else opt["currency"]
+    return RuleConfig(key, name, float(th), float(pr), currency)
 
 
 def reset_to_landing() -> None:
@@ -86,67 +103,83 @@ def render_settings(context: str) -> None:
     """Everything that used to live in the permanent sidebar, on demand."""
     with st.expander("⚙️  Analysis Settings", expanded=False):
         st.markdown(
-            "<p class='t-eyebrow' style='margin-bottom:8px'>Spread of Hours Rule</p>",
+            "<p class='t-eyebrow' style='margin-bottom:8px'>Work Location</p>",
             unsafe_allow_html=True,
         )
-        labels = [rules.RULE_OPTIONS[rules.NEW_YORK]["label"],
-                  rules.RULE_OPTIONS[rules.CUSTOM]["label"]]
-        picked = st.radio(
-            "Spread of Hours Rule", labels,
-            index=0 if ss.rule_kind == rules.NEW_YORK else 1,
-            horizontal=True, key=f"rule_pick_{context}", label_visibility="collapsed",
+        loc_keys = list(rules.LOCATIONS.keys())
+        loc_labels = [rules.LOCATIONS[k]["label"] for k in loc_keys]
+        picked_loc = st.radio(
+            "Work Location", loc_labels,
+            index=loc_keys.index(ss.location) if ss.location in loc_keys else 0,
+            horizontal=True, key=f"loc_pick_{context}", label_visibility="collapsed",
         )
-        ss.rule_kind = rules.NEW_YORK if picked == labels[0] else rules.CUSTOM
-        is_custom = ss.rule_kind == rules.CUSTOM
+        ss.location = loc_keys[loc_labels.index(picked_loc)]
 
-        if is_custom:
-            # NOTE: the widget key is deliberately NOT "custom_name". Streamlit
-            # discards session state for widgets that were not rendered on the
-            # previous run, so a widget keyed directly on the persisted value
-            # would come back blank every time the user toggles back to New
-            # York and returns. Keep the durable value in our own key.
-            ss.custom_name = st.text_input(
-                "Rule Name", value=ss.custom_name,
-                key=f"custom_name_input_{context}",
-                help="Shown on the dashboard badge and recorded in the Excel report.",
-            ) or rules.RULE_OPTIONS[rules.CUSTOM]["name"]
+        # The United States is the only location with more than one rule.
+        if ss.location == rules.US:
+            jur_keys = rules.LOCATIONS[rules.US]["rules"]
+            jur_labels = [rules.JURISDICTION_LABELS[k] for k in jur_keys]
+            picked_jur = st.radio(
+                "Jurisdiction", jur_labels,
+                index=jur_keys.index(ss.us_jur) if ss.us_jur in jur_keys else 0,
+                horizontal=True, key=f"jur_pick_{context}",
+            )
+            ss.us_jur = jur_keys[jur_labels.index(picked_jur)]
+
+        key = active_key()
+        opt = rules.RULE_OPTIONS[key]
+        manual = rules.is_manual(key)
+        th0, pr0 = rule_values(key)
+
+        if manual:
+            # Widget keys are per-rule and deliberately NOT the durable key:
+            # Streamlit discards state for widgets it did not render last run,
+            # so a widget keyed on the stored value would blank out whenever
+            # the user switches locations and comes back.
+            ss.rule_names[key] = st.text_input(
+                opt["manual"], value=ss.rule_names.get(key, opt["name"]),
+                key=f"rname_{key}_{context}",
+                help="Recorded on the dashboard badge and in the Excel report.",
+            )
 
         c1, c2, c3 = st.columns(3)
         with c1:
-            st.number_input(
-                "Daily Span Threshold (hrs)",
-                min_value=0.0, max_value=24.0, step=0.5, key="threshold",
+            th = st.number_input(
+                "Daily Span Threshold (hrs)", min_value=0.0, max_value=24.0, step=0.5,
+                value=float(th0), key=f"th_{key}_{context}",
                 help="A workday is flagged when its span strictly exceeds this value. "
                      "New York's Spread of Hours rule uses 10 hours.",
             )
         with c2:
-            st.number_input(
-                "Premium Amount", min_value=0.0, step=0.50, format="%.2f", key="premium",
+            pr = st.number_input(
+                "Premium Amount", min_value=0.0, step=0.50, format="%.2f",
+                value=float(pr0), key=f"pr_{key}_{context}",
                 help="Flat premium owed for each day whose span exceeds the threshold.",
             )
         with c3:
-            if is_custom:
+            if key == rules.CUSTOM:
                 codes = list(rules.CURRENCIES.keys())
-                ss.currency = st.selectbox(       # same widget-GC caveat as Rule Name
+                ss.currency = st.selectbox(
                     "Currency", codes,
                     index=codes.index(ss.currency) if ss.currency in codes else 0,
-                    key=f"currency_pick_{context}",
+                    key=f"cur_{context}",
                 )
             else:
                 st.markdown(
                     "<div style='padding-top:26px'><span class='badge info'>"
-                    "<span class='dot'></span>Currency: USD</span></div>",
+                    f"<span class='dot'></span>Currency: {opt['currency']}</span></div>",
                     unsafe_allow_html=True,
                 )
+        ss.rule_vals[key] = (th, pr)
 
         rule = current_rule()
+        chips = [theme.badge("info", rule.status)]
         if rule.modified_from_preset:
-            st.markdown(
-                "<div style='margin-top:6px'>" + theme.badge("warn", "Modified from preset")
-                + "</div>", unsafe_allow_html=True,
-            )
-
-        opt = rules.RULE_OPTIONS[ss.rule_kind]
+            chips.append(theme.badge("warn", "Modified from preset"))
+        if not rule.is_configured:
+            chips.append(theme.badge("crit", "Configuration Required"))
+        st.markdown("<div style='margin-top:8px;display:flex;gap:8px;flex-wrap:wrap'>"
+                    + "".join(chips) + "</div>", unsafe_allow_html=True)
         with st.expander("About this rule", expanded=False):
             st.markdown(
                 f"<div class='t-h2'>{opt['about_title']}</div>"
@@ -160,8 +193,8 @@ def render_settings(context: str) -> None:
         # function's call site, so a change made here would otherwise only
         # show up on the user's next interaction. Rerun once so the badge,
         # currency and totals all reflect the new rule immediately.
-        sig = (ss.rule_kind, ss.currency, ss.custom_name,
-               float(ss.threshold), float(ss.premium))
+        sig = (ss.location, ss.us_jur, ss.currency,
+               ss.rule_names.get(key, ""), float(th), float(pr))
         if ss.get("_rule_sig") is not None and ss["_rule_sig"] != sig:
             ss["_rule_sig"] = sig
             st.rerun()
@@ -281,7 +314,9 @@ if ss.stage == "processing":
         time.sleep(0.18)
 
         holder.markdown(theme.checklist(PIPELINE_STEPS, 2), unsafe_allow_html=True)
-        probe = analyze(shifts, threshold_hours=ss.threshold, premium_amount=ss.premium)
+        _probe_rule = current_rule()
+        probe = analyze(shifts, threshold_hours=_probe_rule.threshold_hours or 10.0,
+                        premium_amount=_probe_rule.premium_amount)
         time.sleep(0.18)
 
         holder.markdown(theme.checklist(PIPELINE_STEPS, 3), unsafe_allow_html=True)
@@ -334,6 +369,36 @@ rule = current_rule()
 threshold_hours: float = rule.threshold_hours
 premium_amount: float = rule.premium_amount
 currency: str = rule.currency
+
+if not rule.is_configured:
+    # A manual jurisdiction with no rule set must NOT produce a number - an
+    # empty threshold would flag every workday and read as a legal finding.
+    st.markdown(
+        "<div style='display:flex;align-items:center;gap:13px;margin-bottom:14px'>"
+        "<div style='width:42px;height:42px;border-radius:12px;flex:0 0 auto;"
+        "background:linear-gradient(145deg,#2563EB,#1E40AF);display:flex;align-items:center;"
+        "justify-content:center;font-size:20px'>🕐</div>"
+        "<div><div class='t-h1' style='font-size:21px'>Payroll Audit</div>"
+        "<div class='t-cap'>Spread of Hours Analyzer</div></div>"
+        f"<span class='badge crit' style='margin-left:6px'><span class='dot'></span>"
+        f"Configuration Required</span></div>",
+        unsafe_allow_html=True,
+    )
+    render_settings("results")
+    st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
+    st.markdown(
+        theme.empty_state(
+            "⚙️", "Configuration Required",
+            f"{rule.work_location} uses a manually configured rule "
+            f"({rule.status}). Open Analysis Settings and set a rule name and a "
+            "daily span threshold above 0 before results can be calculated.",
+        ),
+        unsafe_allow_html=True,
+    )
+    if st.button("＋  New analysis", key="new_unconfigured"):
+        reset_to_landing()
+        st.rerun()
+    st.stop()
 
 result = analyze(shifts, threshold_hours=threshold_hours, premium_amount=premium_amount)
 daily = result.daily

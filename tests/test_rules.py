@@ -78,8 +78,9 @@ def test_defaults():
     custom = rules.RuleConfig(rules.CUSTOM, "Custom Spread Rule", 9.0, 25.00, "EUR")
     check("Custom rule is never marked 'modified from preset'",
           custom.modified_from_preset is False)
-    check("Both rule options are exposed to the UI",
-          set(rules.RULE_OPTIONS) == {rules.NEW_YORK, rules.CUSTOM})
+    check("All rule options are exposed to the UI",
+          set(rules.RULE_OPTIONS) == {rules.NEW_YORK, rules.US_OTHER, rules.ISRAEL,
+                                      rules.AUSTRALIA, rules.UNITED_KINGDOM, rules.CUSTOM})
     check("New York option is labelled as a state, not just the country",
           "New York" in rules.RULE_OPTIONS[rules.NEW_YORK]["label"])
 
