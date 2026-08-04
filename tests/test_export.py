@@ -176,10 +176,58 @@ def test_export_on_completely_empty_shifts_does_not_crash():
     os.remove(path)
 
 
+def test_pto_row_status_distinct_from_missing_clock_time():
+    """Regression test for a real bug found via QA fixture
+    04_pto_sick_vacation.xlsx: a PTO/Sick/Vacation row (has a Type, no clock
+    times BY DESIGN) and a genuine missing-clock-time row (blank Type, a
+    real data problem) both used to show "Missing Clock Time" in the
+    exported Validation Status column - indistinguishable from each other,
+    even though logic.classify_issues() already treats them as fundamentally
+    different (the former is explicitly NOT flagged as a data issue). A
+    payroll reviewer reading the export could not tell "expected time off"
+    from "something needs fixing". The export must draw the same line
+    logic.py already draws."""
+    import openpyxl as oxl
+    wb = oxl.Workbook()
+    ws = wb.active
+    cols = ["First name", "Last name", "Type", "Start Date", "In", "End Date", "Out"]
+    for c, name in enumerate(cols, start=1):
+        ws.cell(row=1, column=c, value=name)
+    rows = [
+        ("Pat", "Ito", "PTO", "2026-09-05", "", "2026-09-05", ""),
+        ("Sam", "Ito", "", "2026-09-06", "9:00 AM", "2026-09-06", ""),  # genuine issue
+    ]
+    for r, vals in enumerate(rows, start=2):
+        for c, v in enumerate(vals, start=1):
+            ws.cell(row=r, column=c, value=v)
+    path = os.path.join(HERE, "_tmp_pto_status.xlsx")
+    wb.save(path)
+
+    raw, shifts = load_with_raw(path)
+    result = analyze(shifts)
+    xlsx_bytes = build_excel(raw, shifts, result)
+    out = load_workbook(__import__("io").BytesIO(xlsx_bytes))
+    ws1 = out["Original Timesheet"]
+    header = [c.value for c in ws1[1]]
+    vs_idx = header.index("Validation Status") + 1
+    pto_status = ws1.cell(row=2, column=vs_idx).value
+    missing_status = ws1.cell(row=3, column=vs_idx).value
+
+    check("PTO row status names it as time off, not an error",
+          pto_status == "Time Off / No Clock Event (PTO)")
+    check("Genuine missing-clock-time row keeps the 'Missing Clock Time' status",
+          missing_status == "Missing Clock Time")
+    check("PTO status and genuine-issue status are distinguishable",
+          pto_status != missing_status)
+
+    os.remove(path)
+
+
 def run():
     test_export_full_structure()
     test_manual_review_row_visible_in_export()
     test_export_on_completely_empty_shifts_does_not_crash()
+    test_pto_row_status_distinct_from_missing_clock_time()
 
     failed = [name for name, ok in CHECKS if not ok]
     for name, ok in CHECKS:

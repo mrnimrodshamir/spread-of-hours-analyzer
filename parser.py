@@ -150,11 +150,18 @@ def load_with_raw(file) -> tuple[pd.DataFrame, pd.DataFrame]:
     )
     df["job_code"] = raw[colmap["job_code"]].fillna("") if "job_code" in colmap else ""
 
-    # Parse Start Date / End Date as dates
+    # Parse Start Date / End Date as dates. format="mixed" is required here:
+    # without it, pandas infers ONE format from the column's early values and
+    # applies it to every row, so a file with more than one valid date
+    # format (e.g. "2026-09-22" on one row, "September 23, 2026" on another -
+    # both real Connecteam-exportable formats) silently turns the later rows
+    # into NaT instead of parsing them. _combine_date_time and _time_of_day
+    # below already pass format="mixed" for the same reason; this call site
+    # was missed, found via QA fixture 16_text_formatted_datetime.
     start_date_raw = raw[colmap["start_date"]]
     end_date_raw = raw[colmap["end_date"]]
-    start_dt = pd.to_datetime(start_date_raw, errors="coerce")
-    end_dt = pd.to_datetime(end_date_raw, errors="coerce")
+    start_dt = pd.to_datetime(start_date_raw, errors="coerce", format="mixed")
+    end_dt = pd.to_datetime(end_date_raw, errors="coerce", format="mixed")
     df["start_date"] = start_dt.dt.date
     df["end_date"] = end_dt.dt.date
 

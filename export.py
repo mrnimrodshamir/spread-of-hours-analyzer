@@ -56,6 +56,16 @@ def _validation_status(row) -> str:
     if has_in and has_out and out_dt <= in_dt:
         return "Invalid Time - Out before or equal to In"
     if not row.get("has_clock_times", True):
+        # logic.classify_issues() already distinguishes an EXPECTED non-shift
+        # row (PTO/Sick/Vacation - has a Type, no clock times by design) from
+        # a genuine data problem (blank Type, missing a clock time) and does
+        # NOT flag the former as an issue. This export label must draw the
+        # same line, or a payroll reviewer sees "Missing Clock Time" on a
+        # correct PTO row and chases a problem that doesn't exist. Found via
+        # QA fixture 04_pto_sick_vacation.
+        row_type = str(row.get("type") or "").strip()
+        if row_type:
+            return f"Time Off / No Clock Event ({row_type})"
         return "Missing Clock Time"
     return "OK"
 

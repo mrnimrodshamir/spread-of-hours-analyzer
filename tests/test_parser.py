@@ -134,6 +134,42 @@ def test_source_row_maps_back_to_raw():
           f"{raw_row['First name']} {raw_row['Last name']}" == sample_shift["employee"])
 
 
+def test_mixed_date_text_formats_in_one_column():
+    """Regression test for a real bug found via QA fixture
+    16_text_formatted_datetime.xlsx: pandas infers ONE date format from a
+    column's early values and applies it to every row when format="mixed"
+    is not passed, so a file mixing "2026-09-22" (ISO) with
+    "September 23, 2026" (long-form) on different rows silently turned the
+    second row's date into NaT - a legitimate row vanished from analysis
+    with no error shown. Both formats are things a real Connecteam export
+    (or a payroll team's manual edit of one) can plausibly contain."""
+    path = os.path.join(HERE, "_qa_mixed_date_formats.xlsx")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for c, name in enumerate(REAL_COLUMNS, start=1):
+        ws.cell(row=1, column=c, value=name)
+
+    def write_row(r, first, last, start_date, in_time, end_date, out_time):
+        vals = {"First name": first, "Last name": last, "Start Date": start_date,
+                "In": in_time, "End Date": end_date, "Out": out_time}
+        for c, name in enumerate(REAL_COLUMNS, start=1):
+            ws.cell(row=r, column=c, value=vals.get(name, ""))
+
+    write_row(2, "Iso", "Format", "2026-09-22", "09:00", "2026-09-22", "17:00")
+    write_row(3, "Long", "Format", "September 23, 2026", "9:00am", "September 23, 2026", "6:00pm")
+    wb.save(path)
+
+    _, shifts = load_with_raw(path)
+    check("mixed-format file yields 2 shift rows", len(shifts) == 2)
+    check("ISO-format date parsed", shifts.iloc[0]["has_clock_times"])
+    check("long-form-format date ALSO parsed (not silently dropped)",
+          shifts.iloc[1]["has_clock_times"])
+    check("long-form date value is correct",
+          str(shifts.iloc[1]["start_date"]) == "2026-09-23")
+
+    os.remove(path)
+
+
 def run():
     test_csv_and_xlsx_produce_identical_results()
     test_header_only_file_does_not_crash()
@@ -141,6 +177,7 @@ def run():
     test_unsupported_extension_rejected()
     test_invalid_schema_missing_required_columns()
     test_source_row_maps_back_to_raw()
+    test_mixed_date_text_formats_in_one_column()
 
     failed = [name for name, ok in CHECKS if not ok]
     for name, ok in CHECKS:
